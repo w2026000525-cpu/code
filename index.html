@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>하이퍼 드라이브 (Hyper Drive) - 3D 아케이드 레이싱</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            background-color: #000;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        /* 터치 반응 시 하이라이트 방지 */
+        button, div {
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen">
+
+    <!-- 로딩 화면 -->
+    <div id="loader" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center z-50 transition-opacity duration-500">
+        <div class="relative flex items-center justify-center">
+            <!-- 네온 서클 애니메이션 -->
+            <div class="w-24 h-24 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
+            <div class="absolute w-16 h-16 border-4 border-fuchsia-500 border-b-transparent rounded-full animate-spin" style="animation-direction: reverse; animation-duration: 1.5s;"></div>
+            <i data-lucide="zap" class="absolute text-cyan-400 w-8 h-8 animate-pulse"></i>
+        </div>
+        <h1 class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-indigo-500 tracking-wider mt-8 uppercase italic">HYPER DRIVE</h1>
+        <p class="text-slate-400 text-sm tracking-widest mt-2 animate-pulse">로딩 중... 3D 리소스를 생성하고 있습니다</p>
+        <div class="w-48 bg-slate-800 h-1.5 rounded-full mt-4 overflow-hidden">
+            <div id="loading-bar" class="bg-gradient-to-r from-cyan-500 to-fuchsia-500 h-full w-0 transition-all duration-300"></div>
+        </div>
+    </div>
+
+    <!-- 메인 대기실 / 차고 (Garage) UI -->
+    <div id="lobby-screen" class="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-900/40 to-slate-950/80 flex flex-col justify-between p-6 md:p-10 z-40">
+        <!-- 상단 헤더 -->
+        <header class="flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-gradient-to-r from-cyan-500 to-fuchsia-500 p-2.5 rounded-xl shadow-lg shadow-cyan-500/20">
+                    <i data-lucide="zap" class="text-white w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl md:text-3xl font-black text-white italic tracking-wider leading-none">HYPER DRIVE</h1>
+                    <span class="text-[10px] tracking-widest text-cyan-400 uppercase font-semibold">Arcade 3D Racing</span>
+                </div>
+            </div>
+            <!-- 재화 정보 -->
+            <div class="flex items-center space-x-2 bg-slate-900/90 border border-slate-800 px-4 py-2 rounded-full shadow-inner">
+                <i data-lucide="coins" class="text-amber-400 w-5 h-5"></i>
+                <span id="lobby-cash" class="text-white font-bold text-sm md:text-base">1,500</span>
+                <span class="text-amber-400 text-xs font-semibold">G</span>
+            </div>
+        </header>
+
+        <!-- 중간 차량 선택 및 성능 패널 -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 my-auto items-end">
+            <!-- 왼쪽: 자동차 커스텀/선택 -->
+            <div class="lg:col-span-4 bg-slate-950/85 border border-slate-800/80 p-5 rounded-2xl backdrop-blur-md shadow-2xl flex flex-col space-y-4">
+                <h2 class="text-lg font-bold text-white flex items-center space-x-2 border-b border-slate-800 pb-2">
+                    <i data-lucide="car" class="text-fuchsia-400 w-5 h-5"></i>
+                    <span>차량 선택 및 커스텀</span>
+                </h2>
+                <!-- 차량 목록 가로 스크롤 -->
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="selectVehicle(0)" id="veh-btn-0" class="veh-select-btn p-3 bg-cyan-950/40 border-2 border-cyan-500 rounded-xl flex flex-col items-center transition-all">
+                        <span class="text-xs font-bold text-white">NEON S1</span>
+                        <span class="text-[9px] text-cyan-400 mt-1">기본형</span>
+                    </button>
+                    <button onclick="selectVehicle(1)" id="veh-btn-1" class="veh-select-btn p-3 bg-slate-900/60 border border-slate-800 rounded-xl flex flex-col items-center opacity-60 hover:opacity-100 transition-all">
+                        <span class="text-xs font-bold text-white">STORM</span>
+                        <span class="text-[9px] text-fuchsia-400 mt-1">500 G</span>
+                    </button>
+                    <button onclick="selectVehicle(2)" id="veh-btn-2" class="veh-select-btn p-3 bg-slate-900/60 border border-slate-800 rounded-xl flex flex-col items-center opacity-60 hover:opacity-100 transition-all">
+                        <span class="text-xs font-bold text-white">PHANTOM</span>
+                        <span class="text-[9px] text-emerald-400 mt-1">1000 G</span>
+                    </button>
+                </div>
+
+                <!-- 색상 선택 피커 -->
+                <div class="space-y-2">
+                    <span class="text-xs font-semibold text-slate-400">차량 색상 커스텀</span>
+                    <div class="flex space-x-3">
+                        <button onclick="changeVehicleColor('#ff0055')" class="w-8 h-8 rounded-full bg-[#ff0055] border-2 border-white/20 active:scale-95 transition-transform shadow-lg"></button>
+                        <button onclick="changeVehicleColor('#00f0ff')" class="w-8 h-8 rounded-full bg-[#00f0ff] border-2 border-white/20 active:scale-95 transition-transform shadow-lg"></button>
+                        <button onclick="changeVehicleColor('#39ff14')" class="w-8 h-8 rounded-full bg-[#39ff14] border-2 border-white/20 active:scale-95 transition-transform shadow-lg"></button>
+                        <button onclick="changeVehicleColor('#ffff00')" class="w-8 h-8 rounded-full bg-[#ffff00] border-2 border-white/20 active:scale-95 transition-transform shadow-lg"></button>
+                        <button onclick="changeVehicleColor('#7b2cbf')" class="w-8 h-8 rounded-full bg-[#7b2cbf] border-2 border-white/20 active:scale-95 transition-transform shadow-lg"></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 가운데 여백: 3D 차량 렌더 공간 -->
+            <div class="lg:col-span-4 h-48 lg:h-64 flex items-center justify-center pointer-events-none">
+                <div class="text-center animate-bounce text-xs font-bold text-cyan-400/60 uppercase tracking-widest bg-slate-950/50 px-4 py-2 rounded-full border border-cyan-500/10 backdrop-blur-sm">
+                    마우스 드래그로 차를 둘러볼 수 있습니다
+                </div>
+            </div>
+
+            <!-- 오른쪽: 성능 정보 및 게임 시작 -->
+            <div class="lg:col-span-4 bg-slate-950/85 border border-slate-800/80 p-5 rounded-2xl backdrop-blur-md shadow-2xl flex flex-col space-y-4">
+                <h2 class="text-lg font-bold text-white flex items-center space-x-2 border-b border-slate-800 pb-2">
+                    <i data-lucide="sliders" class="text-cyan-400 w-5 h-5"></i>
+                    <span>차량 성능 (Specs)</span>
+                </h2>
+                <!-- 스펙 그래프 영역 -->
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">최고 속도 (Top Speed)</span>
+                            <span id="spec-speed-val" class="text-cyan-400 font-bold">140 km/h</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                            <div id="spec-speed-bar" class="bg-gradient-to-r from-cyan-500 to-indigo-500 h-full w-[60%] transition-all duration-300"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">가속력 (Acceleration)</span>
+                            <span id="spec-acc-val" class="text-fuchsia-400 font-bold">중형</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                            <div id="spec-acc-bar" class="bg-gradient-to-r from-fuchsia-500 to-pink-500 h-full w-[50%] transition-all duration-300"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">코너링 (Handling)</span>
+                            <span id="spec-turn-val" class="text-emerald-400 font-bold">안정형</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                            <div id="spec-turn-bar" class="bg-gradient-to-r from-emerald-500 to-teal-500 h-full w-[70%] transition-all duration-300"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 맵 선택 -->
+                <div class="space-y-1.5 pt-1">
+                    <span class="text-xs font-semibold text-slate-400">레이싱 트랙 서킷</span>
+                    <div class="relative">
+                        <select id="map-select" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white font-bold focus:outline-none focus:border-cyan-500 appearance-none cursor-pointer">
+                            <option value="0">🌆 네온 메가시티 서킷 (초급)</option>
+                            <option value="1">🌋 볼케이노 마운틴 고개 (상급)</option>
+                        </select>
+                        <i data-lucide="chevron-down" class="absolute right-3 top-3 text-slate-400 w-4 h-4 pointer-events-none"></i>
+                    </div>
+                </div>
+
+                <!-- 레이스 시작 버튼 -->
+                <button onclick="startRace()" class="w-full bg-gradient-to-r from-cyan-500 via-fuchsia-500 to-indigo-500 hover:brightness-110 active:scale-95 text-white font-black py-4 rounded-xl text-center shadow-lg shadow-cyan-500/20 transition-all uppercase tracking-widest text-sm italic flex items-center justify-center space-x-2">
+                    <i data-lucide="play" class="w-5 h-5 fill-white"></i>
+                    <span>START RACE</span>
+                </button>
+            </div>
+        </main>
+
+        <!-- 하단 조작 안내 가이드 -->
+        <footer class="flex flex-wrap justify-between items-center text-[11px] text-slate-500 border-t border-slate-900 pt-4 gap-2">
+            <p>© 2026 HYPER DRIVE RACING CO. ALL RIGHTS RESERVED.</p>
+            <div class="flex space-x-4">
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 text-[10px]">W, A, S, D / 방향키</kbd> 주행</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 text-[10px]">Space</kbd> 드리프트</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 text-[10px]">Shift</kbd> 니트로 부스터</span>
+                <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 text-[10px]">V</kbd> 시점 변경</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 인게임 HUD 오버레이 -->
+    <div id="game-hud" class="absolute inset-0 z-30 pointer-events-none hidden">
+        <!-- 상단 레이아웃 (순위, 시간, 미니맵 등) -->
+        <div class="absolute top-4 left-4 right-4 flex justify-between items-start">
+            <!-- 왼쪽: 순위 & 랩타임 -->
+            <div class="flex flex-col space-y-2 pointer-events-auto">
+                <div class="bg-slate-950/80 border border-slate-800 px-4 py-2.5 rounded-xl flex items-center space-x-3 backdrop-blur-md">
+                    <div class="bg-cyan-500 text-slate-950 text-xs font-black px-2 py-1 rounded italic uppercase">POS</div>
+                    <div class="text-white text-2xl font-black italic tracking-tight"><span id="hud-pos">1</span><span class="text-sm text-slate-400">/ 4</span></div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800 px-4 py-2.5 rounded-xl flex items-center space-x-3 backdrop-blur-md">
+                    <div class="bg-fuchsia-500 text-white text-xs font-black px-2 py-1 rounded italic uppercase">LAP</div>
+                    <div class="text-white text-2xl font-black italic tracking-tight"><span id="hud-lap">1</span><span class="text-sm text-slate-400">/ 3</span></div>
+                </div>
+            </div>
+
+            <!-- 중앙: 카운트다운 알림 및 경고 -->
+            <div class="absolute left-1/2 top-10 transform -translate-x-1/2 flex flex-col items-center">
+                <div id="countdown-banner" class="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-fuchsia-500 italic uppercase scale-0 transition-transform duration-300">3</div>
+                <div id="waypoint-alert" class="hidden text-xs font-bold text-amber-400 bg-amber-950/70 border border-amber-800 px-3 py-1.5 rounded-full mt-4 animate-bounce">역주행 경고! 올바른 방향으로 주행하십시오.</div>
+            </div>
+
+            <!-- 오른쪽: 타이머 및 카메라 변경/포기 버튼 -->
+            <div class="flex flex-col items-end space-y-2 pointer-events-auto">
+                <div class="bg-slate-950/80 border border-slate-800 px-4 py-2.5 rounded-xl flex items-center space-x-3 backdrop-blur-md">
+                    <i data-lucide="clock" class="text-cyan-400 w-5 h-5 animate-pulse"></i>
+                    <div id="hud-timer" class="text-white text-xl font-mono font-bold tracking-wider">00:00.00</div>
+                </div>
+                <!-- 컨트롤 기능 버튼 -->
+                <div class="flex space-x-2">
+                    <button onclick="toggleCamera()" class="p-2.5 bg-slate-900/90 border border-slate-700 hover:bg-slate-800 text-white rounded-lg shadow-lg active:scale-95 transition-all" title="시점 변경 (V)">
+                        <i data-lucide="video" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="resetCar()" class="p-2.5 bg-slate-900/90 border border-slate-700 hover:bg-slate-800 text-white rounded-lg shadow-lg active:scale-95 transition-all" title="차량 재배치 (R)">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="quitRace()" class="p-2.5 bg-rose-950/80 border border-rose-700/50 hover:bg-rose-900 text-rose-200 rounded-lg shadow-lg active:scale-95 transition-all" title="레이스 포기 및 나가기">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 하단 레이아웃 (계기판, 속도, 부스터 게이지) -->
+        <div class="absolute bottom-6 left-4 right-4 flex justify-between items-end">
+            <!-- 왼쪽 하단: 미니맵 지도 -->
+            <div class="bg-slate-950/70 border border-slate-800 p-2 rounded-xl backdrop-blur-sm pointer-events-auto relative w-28 h-28 md:w-32 md:h-32">
+                <canvas id="minimap-canvas" class="w-full h-full opacity-80"></canvas>
+                <div class="absolute bottom-1 right-2 text-[8px] text-slate-500 font-bold uppercase tracking-wider">MINI MAP</div>
+            </div>
+
+            <!-- 중앙 하단: 모바일 전용 방향 가상 패드 (조향장치) -->
+            <div class="flex space-x-4 pointer-events-auto lg:hidden">
+                <div class="flex items-center space-x-2 bg-slate-950/60 p-2 rounded-2xl border border-slate-800/40 backdrop-blur-sm">
+                    <button id="btn-left" class="w-14 h-14 bg-slate-900/90 active:bg-cyan-500/20 active:border-cyan-500 border border-slate-700 rounded-xl flex items-center justify-center text-white select-none">
+                        <i data-lucide="arrow-left" class="w-6 h-6"></i>
+                    </button>
+                    <button id="btn-right" class="w-14 h-14 bg-slate-900/90 active:bg-cyan-500/20 active:border-cyan-500 border border-slate-700 rounded-xl flex items-center justify-center text-white select-none">
+                        <i data-lucide="arrow-right" class="w-6 h-6"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 오른쪽 하단: 속도계 & 부스터 게이지 및 모바일 전용 액셀/브레이크 -->
+            <div class="flex flex-col items-end space-y-4 pointer-events-auto">
+                <!-- 모바일 가상 주행 패널 -->
+                <div class="flex space-x-2 bg-slate-950/60 p-2 rounded-2xl border border-slate-800/40 backdrop-blur-sm lg:hidden">
+                    <button id="btn-brake" class="w-14 h-14 bg-rose-950/70 active:bg-rose-600/30 border border-rose-800/50 rounded-xl flex flex-col items-center justify-center text-rose-300 select-none">
+                        <i data-lucide="arrow-down" class="w-5 h-5"></i>
+                        <span class="text-[8px] font-bold">BRAKE</span>
+                    </button>
+                    <button id="btn-drift" class="w-14 h-14 bg-amber-950/70 active:bg-amber-600/30 border border-amber-800/50 rounded-xl flex flex-col items-center justify-center text-amber-300 select-none">
+                        <i data-lucide="corner-down-left" class="w-5 h-5 animate-pulse"></i>
+                        <span class="text-[8px] font-bold">DRIFT</span>
+                    </button>
+                    <button id="btn-gas" class="w-16 h-16 bg-emerald-950/80 active:bg-emerald-500/30 border border-emerald-700/60 rounded-2xl flex flex-col items-center justify-center text-emerald-300 select-none">
+                        <i data-lucide="arrow-up" class="w-6 h-6 animate-bounce"></i>
+                        <span class="text-[9px] font-black">GAS</span>
+                    </button>
+                </div>
+
+                <!-- 부스터 게이지 바 -->
+                <div class="bg-slate-950/80 border border-slate-800 p-3 rounded-xl w-60 md:w-72 backdrop-blur-md">
+                    <div class="flex justify-between items-center mb-1.5">
+                        <div class="flex items-center space-x-1">
+                            <i data-lucide="flame" class="text-orange-500 w-4 h-4 animate-pulse"></i>
+                            <span class="text-[10px] font-bold text-slate-300 uppercase tracking-widest">NITRO CHARGE</span>
+                        </div>
+                        <span id="hud-nitro-ready" class="text-[9px] font-black text-rose-400 bg-rose-950/50 border border-rose-800/30 px-1.5 py-0.5 rounded animate-pulse hidden">READY (SHIFT)</span>
+                    </div>
+                    <div class="w-full bg-slate-900 h-3 rounded-full overflow-hidden border border-slate-800 flex p-0.5">
+                        <div id="hud-nitro-bar" class="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-fuchsia-500 rounded-full transition-all duration-100" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- 디지털 계기판 -->
+                <div class="bg-slate-950/85 border border-slate-800 p-4 rounded-2xl w-40 md:w-48 text-right backdrop-blur-md relative overflow-hidden">
+                    <!-- 우측 장식 라인 -->
+                    <div class="absolute right-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-cyan-500 to-fuchsia-500"></div>
+                    <span class="text-[10px] text-slate-400 font-semibold tracking-wider block">CURRENT SPEED</span>
+                    <div class="flex items-baseline justify-end space-x-1">
+                        <span id="hud-speed" class="text-4xl md:text-5xl font-black font-mono italic text-white leading-none">000</span>
+                        <span class="text-xs font-bold text-cyan-400 italic">KM/H</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 결과 화면 (Race Result) -->
+    <div id="result-screen" class="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 z-50 hidden">
+        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-2xl flex flex-col space-y-6 text-center">
+            <!-- 깃발 아이콘 헤더 -->
+            <div class="mx-auto bg-gradient-to-r from-cyan-500 to-fuchsia-500 p-4 rounded-2xl shadow-xl shadow-cyan-500/20">
+                <i data-lucide="flag" class="text-white w-10 h-10 animate-bounce"></i>
+            </div>
+
+            <!-- 결과 타이틀 -->
+            <div>
+                <h2 id="result-title" class="text-3xl font-black italic tracking-wide text-white">RACE FINISHED!</h2>
+                <p id="result-subtitle" class="text-slate-400 text-sm mt-1">서킷 주행을 완료하셨습니다.</p>
+            </div>
+
+            <!-- 기록 분석 표 -->
+            <div class="bg-slate-950/80 border border-slate-800/80 rounded-xl p-4 flex flex-col space-y-3.5 text-left">
+                <div class="flex justify-between border-b border-slate-800/60 pb-2">
+                    <span class="text-slate-400 text-xs flex items-center"><i data-lucide="award" class="w-4 h-4 mr-1 text-yellow-400"></i>최종 순위</span>
+                    <span id="result-rank" class="text-white font-black text-base italic">1위 / 4대</span>
+                </div>
+                <div class="flex justify-between border-b border-slate-800/60 pb-2">
+                    <span class="text-slate-400 text-xs flex items-center"><i data-lucide="clock" class="w-4 h-4 mr-1 text-cyan-400"></i>최고 랩타임</span>
+                    <span id="result-time" class="text-white font-mono font-bold text-base">01:42.50</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400 text-xs flex items-center"><i data-lucide="coins" class="w-4 h-4 mr-1 text-amber-400"></i>획득 보상</span>
+                    <span id="result-reward" class="text-amber-400 font-bold text-base">+120 G</span>
+                </div>
+            </div>
+
+            <!-- 보상 수령 및 메인으로 버튼 -->
+            <button onclick="closeResult()" class="w-full bg-gradient-to-r from-cyan-500 to-fuchsia-500 hover:brightness-110 active:scale-95 text-white font-bold py-3.5 rounded-xl text-center shadow-lg transition-all tracking-wider text-sm">
+                보상 수령 및 메인으로 이동
+            </button>
+        </div>
+    </div>
+
+    <!-- 오디오 알림 문구 -->
+    <div id="sound-toast" class="absolute top-24 left-1/2 transform -translate-x-1/2 bg-slate-950/90 border border-slate-800 px-4 py-2 rounded-full text-slate-300 text-xs font-semibold z-50 shadow-xl pointer-events-none flex items-center space-x-2">
+        <i data-lucide="volume-2" class="text-cyan-400 w-4 h-4 animate-pulse"></i>
+        <span>엔진 및 레이싱 오디오가 활성화되었습니다.</span>
+    </div>
+
+    <!-- ============================================
+         JAVASCRIPT CODE (게임 로직 및 물리 구현)
+         ============================================ -->
+    <script>
+        // Lucide 아이콘 초기화
+        lucide.createIcons();
+
+        // 브라우저 뷰포트 크기 대응
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        // 게임 핵심 상태 변수
+        const STATE = {
+            inRace: false,
+            countdown: 3,
+            time: 0,
+            lap: 1,
+            maxLaps: 3,
+            position: 1,
+            cash: 1500,
+            selectedVehicleIndex: 0,
+            vehicleColor: '#ff0055',
+            activeCameraIndex: 0, // 0: 후방 3인칭, 1: 운전석 1인칭, 2: 항공 탑뷰
+            soundEnabled: false,
+            mapIndex: 0
+        };
+
+        // 차량 프리셋 데이터
+        const VEHICLE_PRESETS = [
+            { name: "NEON S1", color: "#ff0055", topSpeed: 140, acceleration: 0.12, handling: 0.045, cost: 0 },
+            { name: "STORM", color: "#00f0ff", topSpeed: 165, acceleration: 0.16, handling: 0.052, cost: 500 },
+            { name: "PHANTOM", color: "#39ff14", topSpeed: 190, acceleration: 0.20, handling: 0.040, cost: 1000 }
+        ];
+
+        // 키보드 키 매핑
+        const keys = {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            drift: false,
+            nitro: false
+        };
+
+        // 모바일 가상 패드 바인딩
+        const initMobileControls = () => {
+            const bindBtn = (id, keyName) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[keyName] = true; });
+                btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[keyName] = false; });
+                btn.addEventListener('mousedown', () => { keys[keyName] = true; });
+                btn.addEventListener('mouseup', () => { keys[keyName] = false; });
+                btn.addEventListener('mouseleave', () => { keys[keyName] = false; });
+            };
+            bindBtn('btn-left', 'left');
+            bindBtn('btn-right', 'right');
+            bindBtn('btn-gas', 'forward');
+            bindBtn('btn-brake', 'backward');
+            bindBtn('btn-drift', 'drift');
+        };
+
+        // 키보드 이벤트 바인딩
+        window.addEventListener('keydown', (e) => {
+            if (!STATE.inRace) return;
+            switch(e.key.toLowerCase()) {
+                case 'w': case 'arrowup': keys.forward = true; break;
+                case 's': case 'arrowdown': keys.backward = true; break;
+                case 'a': case 'arrowleft': keys.left = true; break;
+                case 'd': case 'arrowright': keys.right = true; break;
+                case ' ': keys.drift = true; break;
+                case 'shift': keys.nitro = true; break;
+                case 'v': toggleCamera(); break;
+                case 'r': resetCar(); break;
+            }
+            // 스페이스바 브라우저 스크롤 기본값 방지
+            if (e.key === ' ') e.preventDefault();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w': case 'arrowup': keys.forward = false; break;
+                case 's': case 'arrowdown': keys.backward = false; break;
+                case 'a': case 'arrowleft': keys.left = false; break;
+                case 'd': case 'arrowright': keys.right = false; break;
+                case ' ': keys.drift = false; break;
+                case 'shift': keys.nitro = false; break;
+            }
+        });
+
+        // 3D 씬 변수 설정
+        let scene, camera, renderer;
+        let vehicleModel, wheels = [];
+        let mainGrid, tracks = [];
+        let aiVehicles = [];
+        let checkpoints = [];
+        let boostPads = [];
+        let obstacles = [];
+        let collisionWalls = [];
+
+        // 주행 물리 변수
+        let speed = 0;
+        const carPhysics = {
+            x: 0, z: 0,
+            angle: 0,
+            speed: 0,
+            driftFactor: 0,
+            nitroCharge: 0,
+            isNitroActive: false,
+            nitroTimer: 0,
+            currentLapCheckpoint: 0
+        };
+
+        // Web Audio 합성 음향 시스템
+        let audioCtx, engineOsc, driftNoise, engineGain, driftGain;
+
+        const initAudio = () => {
+            if (STATE.soundEnabled) return;
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // 엔진 톱니파 오실레이터 설정
+                engineOsc = audioCtx.createOscillator();
+                engineOsc.type = 'sawtooth';
+                engineOsc.frequency.setValueAtTime(60, audioCtx.currentTime);
+                
+                engineGain = audioCtx.createGain();
+                engineGain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+                
+                engineOsc.connect(engineGain);
+                engineGain.connect(audioCtx.destination);
+                engineOsc.start();
+
+                // 드리프트 마찰 화이트 노이즈 설정
+                const bufferSize = audioCtx.sampleRate * 2;
+                const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = noiseBuffer;
+                noise.loop = true;
+                
+                driftGain = audioCtx.createGain();
+                driftGain.gain.setValueAtTime(0, audioCtx.currentTime);
+                
+                // 드리프트 노이즈에 대역통과 필터 결합 (더 실감나는 고무 마찰음)
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 400;
+                
+                noise.connect(filter);
+                filter.connect(driftGain);
+                driftGain.connect(audioCtx.destination);
+                noise.start();
+
+                STATE.soundEnabled = true;
+                setTimeout(() => {
+                    document.getElementById('sound-toast').classList.add('hidden');
+                }, 3000);
+            } catch(e) {
+                console.log("Audio Context 생성 실패: ", e);
+            }
+        };
+
+        const updateEngineSound = (speedKmh, isDrifting) => {
+            if (!STATE.soundEnabled) return;
+            // 주행 속도에 연동된 주파수 상승
+            const targetFreq = 40 + (Math.abs(speedKmh) * 1.8);
+            engineOsc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.1);
+            
+            // 드리프트 소리 페이드 인/아웃
+            if (isDrifting && Math.abs(speedKmh) > 30) {
+                driftGain.gain.setTargetAtTime(0.08, audioCtx.currentTime, 0.05);
+            } else {
+                driftGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+            }
+        };
+
+        const playBoostSound = () => {
+            if (!STATE.soundEnabled) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.5);
+            gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.6);
+        };
+
+        // 로딩 바 시뮬레이션
+        let loadPercent = 0;
+        const loadTimer = setInterval(() => {
+            loadPercent += 20;
+            document.getElementById('loading-bar').style.width = loadPercent + '%';
+            if (loadPercent >= 100) {
+                clearInterval(loadTimer);
+                setTimeout(() => {
+                    document.getElementById('loader').classList.add('opacity-0');
+                    setTimeout(() => {
+                        document.getElementById('loader').classList.add('hidden');
+                    }, 500);
+                }, 400);
+            }
+        }, 150);
+
+        // 3D 엔진 초기화 및 배경 씬 구성
+        const initThree = () => {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x02020a);
+            scene.fog = new THREE.FogExp2(0x02020a, 0.005);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            // 조명 추가
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(50, 100, 50);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            // 네온 도시 장식용 엠비언트 오로라 라이트
+            const neonBlueLight = new THREE.PointLight(0x00ffff, 2, 80);
+            neonBlueLight.position.set(0, 10, 0);
+            scene.add(neonBlueLight);
+
+            const neonPinkLight = new THREE.PointLight(0xff00ff, 2, 80);
+            neonPinkLight.position.set(100, 10, 100);
+            scene.add(neonPinkLight);
+
+            // 메인 트랙 디자인 생성 함수 호출
+            createCityTrack();
+            // 기본 차량 모형 생성
+            createVehicleModel();
+            // 가상 AI 생성
+            createAIVehicles();
+
+            // 구도 설정 (로비용 전면 뷰 카메라)
+            camera.position.set(12, 6, 12);
+            camera.lookAt(0, 1, 0);
+
+            // 로비에서 카메라 천천히 회전 연출을 위한 궤도 각도
+            let lobbyCamAngle = 0;
+
+            // 반응형 레이아웃 대응 리사이즈 리스너
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // 내부 렌더 루프
+            const animate = () => {
+                requestAnimationFrame(animate);
+
+                if (!STATE.inRace) {
+                    // 로비 카메라 슬로우 회전 연출
+                    lobbyCamAngle += 0.003;
+                    camera.position.x = Math.cos(lobbyCamAngle) * 12;
+                    camera.position.z = Math.sin(lobbyCamAngle) * 12;
+                    camera.position.y = 5 + Math.sin(lobbyCamAngle * 2) * 1;
+                    camera.lookAt(0, 1, 0);
+
+                    // 로비 상태 차량 천천히 자전 회전
+                    if (vehicleModel) {
+                        vehicleModel.rotation.y += 0.005;
+                    }
+                } else {
+                    // 실제 레이스 주행 연출 프레임 핸들러
+                    handleRacePhysics();
+                    handleAICarsPhysics();
+                    updateCameraChase();
+                    updateHUD();
+                }
+
+                renderer.render(scene, camera);
+            };
+
+            animate();
+            initMobileControls();
+        };
+
+        // 3D 네온 도시 트랙 건설 함수
+        const createCityTrack = () => {
+            // 도로 아스팔트 바닥판
+            const trackMaterial = new THREE.MeshStandardMaterial({
+                color: 0x111116,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+
+            // 트랙 서킷 웨이포인트 데이터 (X, Z 좌표쌍)
+            // 메가시티 서킷 궤적
+            const points = [
+                new THREE.Vector2(0, 0),
+                new THREE.Vector2(0, 150),
+                new THREE.Vector2(80, 200),
+                new THREE.Vector2(160, 220),
+                new THREE.Vector2(200, 150),
+                new THREE.Vector2(250, 80),
+                new THREE.Vector2(200, 0),
+                new THREE.Vector2(120, -80),
+                new THREE.Vector2(40, -50),
+                new THREE.Vector2(0, 0)
+            ];
+
+            // 보이지 않는 세부 체크포인트 계산 및 앵커 생성
+            checkpoints = [];
+            for (let i = 0; i < points.length; i++) {
+                checkpoints.push(new THREE.Vector3(points[i].x, 0.5, points[i].y));
+            }
+
+            // 도로 구조물 압출 (TubeGeometry 활용)
+            const curve = new THREE.CatmullRomCurve3(
+                points.map(p => new THREE.Vector3(p.x, 0, p.y))
+            );
+            curve.closed = true;
+
+            const trackGeometry = new THREE.TubeGeometry(curve, 100, 18, 16, true);
+            const trackMesh = new THREE.Mesh(trackGeometry, trackMaterial);
+            trackMesh.position.y = -0.5; // 바닥 높이 맞추기
+            scene.add(trackMesh);
+
+            // 서킷 중앙선 네온 라이트 라인 효과
+            const trackPoints = curve.getPoints(200);
+            const lineGeom = new THREE.BufferGeometry().setFromPoints(trackPoints);
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x00ffff, linewidth: 2 });
+            const neonLine = new THREE.LineLoop(lineGeom, lineMat);
+            neonLine.position.y = 0.05;
+            scene.add(neonLine);
+
+            // 주변 빌딩 숲 (초경량 상자 모델 생성)
+            const buildingMaterial = new THREE.MeshStandardMaterial({
+                color: 0x070712,
+                roughness: 0.5,
+                metalness: 0.9
+            });
+
+            const neonGlowMat = new THREE.MeshBasicMaterial({ color: 0xff00ff });
+
+            for (let i = 0; i < 60; i++) {
+                // 트랙 중심에서 떨어진 위치에 빌딩 무작위 생성
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 40 + Math.random() * 80;
+                const bX = Math.cos(angle) * distance + 100;
+                const bZ = Math.sin(angle) * distance + 100;
+
+                const bWidth = 10 + Math.random() * 15;
+                const bHeight = 30 + Math.random() * 80;
+                const bDepth = 10 + Math.random() * 15;
+
+                const bGeom = new THREE.BoxGeometry(bWidth, bHeight, bDepth);
+                const building = new THREE.Mesh(bGeom, buildingMaterial);
+                building.position.set(bX, bHeight/2, bZ);
+                scene.add(building);
+
+                // 빌딩 창문/네온 데코 스트립 추가
+                if (Math.random() > 0.4) {
+                    const stripGeom = new THREE.BoxGeometry(bWidth + 0.2, 1, bDepth + 0.2);
+                    const strip = new THREE.Mesh(stripGeom, new THREE.MeshBasicMaterial({
+                        color: Math.random() > 0.5 ? 0x00f0ff : 0xff0055
+                    }));
+                    strip.position.set(bX, Math.random() * bHeight, bZ);
+                    scene.add(strip);
+                }
+            }
+
+            // 스타트 결승 아치
+            const archGroup = new THREE.Group();
+            const postGeom = new THREE.BoxGeometry(2, 12, 2);
+            const postMat = new THREE.MeshStandardMaterial({ color: 0x33333c });
+            
+            const leftPost = new THREE.Mesh(postGeom, postMat);
+            leftPost.position.set(-10, 6, 0);
+            
+            const rightPost = new THREE.Mesh(postGeom, postMat);
+            rightPost.position.set(10, 6, 0);
+
+            const barGeom = new THREE.BoxGeometry(22, 2, 2);
+            const topBar = new THREE.Mesh(barGeom, postMat);
+            topBar.position.set(0, 12, 0);
+
+            // 전광판 네온 텍스트 판넬 대체
+            const boardGeom = new THREE.BoxGeometry(16, 3, 0.5);
+            const boardMat = new THREE.MeshBasicMaterial({ color: 0x0d0d0d });
+            const neonBoard = new THREE.Mesh(boardGeom, boardMat);
+            neonBoard.position.set(0, 10, 0);
+
+            archGroup.add(leftPost, rightPost, topBar, neonBoard);
+            archGroup.position.set(0, 0, 5);
+            scene.add(archGroup);
+
+            // 부스터 스피드 패드 설치
+            createBoostPad(0, 0, 45);
+            createBoostPad(150, 0, 180);
+            createBoostPad(220, 0, 40);
+
+            // 충돌 방해 장애물 박스 배치
+            createObstacle(30, 2, 100, 3);
+            createObstacle(180, 2, 120, 4);
+        };
+
+        // 부스터 밟기 기믹 패드 생성
+        const createBoostPad = (x, y, z) => {
+            const padGeom = new THREE.BoxGeometry(8, 0.1, 4);
+            const padMat = new THREE.MeshBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.7 });
+            const pad = new THREE.Mesh(padGeom, padMat);
+            pad.position.set(x, y + 0.1, z);
+            scene.add(pad);
+            boostPads.push(pad);
+        };
+
+        // 장애물 상자 생성
+        const createObstacle = (x, y, z, size) => {
+            const obsGeom = new THREE.BoxGeometry(size, size, size);
+            const obsMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.1 });
+            const obs = new THREE.Mesh(obsGeom, obsMat);
+            obs.position.set(x, y, z);
+            scene.add(obs);
+            obstacles.push(obs);
+        };
+
+        // 3D 아케이드 차량 외형 생성
+        const createVehicleModel = () => {
+            if (vehicleModel) scene.remove(vehicleModel);
+            wheels = [];
+
+            // 그룹으로 전체 파트 조립
+            vehicleModel = new THREE.Group();
+
+            const primaryColor = STATE.vehicleColor;
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: new THREE.Color(primaryColor),
+                roughness: 0.2,
+                metalness: 0.8
+            });
+
+            // 슬릭한 레이싱카 하부 바디
+            const baseGeom = new THREE.BoxGeometry(1.6, 0.4, 3.2);
+            const baseBody = new THREE.Mesh(baseGeom, bodyMat);
+            baseBody.position.y = 0.3;
+            vehicleModel.add(baseBody);
+
+            // 운전석 투명 캐노피 (네온 아케이드 풍 검정 반투명 돔)
+            const glassGeom = new THREE.BoxGeometry(1.0, 0.45, 1.4);
+            const glassMat = new THREE.MeshStandardMaterial({
+                color: 0x00ffff,
+                transparent: true,
+                opacity: 0.6,
+                roughness: 0.1
+            });
+            const canopy = new THREE.Mesh(glassGeom, glassMat);
+            canopy.position.set(0, 0.65, -0.1);
+            vehicleModel.add(canopy);
+
+            // 대형 스포일러 (후방 날개)
+            const spoilerWingGeom = new THREE.BoxGeometry(1.9, 0.1, 0.5);
+            const spoilerWing = new THREE.Mesh(spoilerWingGeom, bodyMat);
+            spoilerWing.position.set(0, 0.9, -1.3);
+            vehicleModel.add(spoilerWing);
+
+            const wingSupportGeom = new THREE.BoxGeometry(0.1, 0.5, 0.2);
+            const leftSupport = new THREE.Mesh(wingSupportGeom, bodyMat);
+            leftSupport.position.set(-0.7, 0.65, -1.3);
+            const rightSupport = leftSupport.clone();
+            rightSupport.position.x = 0.7;
+            vehicleModel.add(leftSupport, rightSupport);
+
+            // 헤드라이트 (네온 이미터 효과)
+            const lightGeom = new THREE.BoxGeometry(0.3, 0.1, 0.1);
+            const lightMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+            const leftLight = new THREE.Mesh(lightGeom, lightMat);
+            leftLight.position.set(-0.6, 0.3, 1.6);
+            const rightLight = leftLight.clone();
+            rightLight.position.x = 0.6;
+            vehicleModel.add(leftLight, rightLight);
+
+            // 바퀴 조립
+            const wheelGeom = new THREE.CylinderGeometry(0.42, 0.42, 0.4, 24);
+            // 바퀴 축 회전 시키기
+            wheelGeom.rotateZ(Math.PI / 2);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+
+            const wheelOffsets = [
+                { x: -0.9, y: 0.3, z: 1.0 }, // 전면 좌
+                { x: 0.9, y: 0.3, z: 1.0 },  // 전면 우
+                { x: -0.9, y: 0.3, z: -1.0 }, // 후면 좌
+                { x: 0.9, y: 0.3, z: -1.0 }  // 후면 우
+            ];
+
+            wheelOffsets.forEach(offset => {
+                const w = new THREE.Mesh(wheelGeom, wheelMat);
+                w.position.set(offset.x, offset.y, offset.z);
+                vehicleModel.add(w);
+                wheels.push(w);
+            });
+
+            // 네온 머플러 배기 부스터 화염용 가상 포인트 추가
+            const flameGeom = new THREE.ConeGeometry(0.2, 0.6
